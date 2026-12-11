@@ -25,6 +25,8 @@ jobs:
           set -euo pipefail
           BASE="https://www.bilibilitoy.com/toy/liuxiaoyan-action/56115320589312-v90400"
           mkdir -p docs
+          # CDN 对部分文件返回 gzip；--compressed 让 curl 自动解压，
+          # 否则会把压缩二进制当 JS 存下来，导致引擎报 Engine is not defined。
           for f in \
             index.html \
             index.b563a25d5bad0f97.js \
@@ -33,8 +35,17 @@ jobs:
             data.ebfa868938c0ff87.data \
             index.icon.png; do
             echo "downloading $f"
-            curl -fsSL --retry 5 --retry-delay 2 -o "docs/$f" "$BASE/$f"
+            curl -fsSL --compressed --retry 5 --retry-delay 2 -o "docs/$f" "$BASE/$f"
           done
+          # 校验：引擎 JS 必须是明文且导出 Engine；.data 不能是 gzip 头
+          grep -qE "window\['Engine'\][[:space:]]*=[[:space:]]*Engine" docs/index.b563a25d5bad0f97.js \
+            || { echo "ERROR: engine js is not plain text"; exit 1; }
+          for f in wasm.afc6a3d4c975b539.data data.ebfa868938c0ff87.data; do
+            if [ "$(head -c2 "docs/$f" | xxd -p)" = "1f8b" ]; then
+              echo "ERROR: $f is still gzip-compressed"; exit 1
+            fi
+          done
+          echo "asset integrity OK"
 
       - name: Strip B站 redirect guard
         run: |
