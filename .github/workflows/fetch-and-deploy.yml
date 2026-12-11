@@ -39,6 +39,17 @@ jobs:
             echo "downloading $f"
             curl -fsSL --compressed --retry 5 --retry-delay 2 -o "docs/$f" "$BASE/$f"
           done
+          # 角色立绘（index.html 引用，独立目录）
+          mkdir -p docs/operator-art
+          for f in \
+            operator-01.b34545ee9278c33c.jpg operator-02.735d632f94d24648.jpg \
+            operator-03.05acdafef63a6f6d.jpg operator-04.e590f08634cac1a5.jpg \
+            operator-05.07e9f6187ffdc7b7.jpg operator-06.15182fa7a335ed93.jpg \
+            operator-07.5cdddff47902a3e1.jpg operator-08.3e3e15f5d9a1eb93.jpg \
+            operator-09.ea0ea464217ebd3d.jpg; do
+            echo "downloading operator-art/$f"
+            curl -fsSL --compressed --retry 5 --retry-delay 2 -o "docs/operator-art/$f" "$BASE/operator-art/$f"
+          done
           # 校验：文本类资源必须是明文（CDN 曾对 JS 返回 gzip，
           # 浏览器不会解压 <script src>，导致 Engine is not defined）。
           # 注意 .data 本身就是 gzip 打包格式（引擎自行解压），不能用魔数判断。
