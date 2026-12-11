@@ -59,6 +59,43 @@ jobs:
           assert "window.self===window.top" not in h
           PY
 
+      - name: Patch for standalone deployment
+        run: |
+          python3 - <<'PY'
+          import re
+          # 1) learning.js: 让 *.github.io 命中官方内置的本地存档分支，
+          #    避免等待 B站 ToySDK 握手（独立部署没有父窗口，必然超时卡死）。
+          p = "docs/learning.bab29ae9abd414e7.js"
+          s = open(p, encoding="utf-8").read()
+          OLD = '["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&new URLSearchParams(location.search).get("local")==="1"'
+          NEW = '(["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&new URLSearchParams(location.search).get("local")==="1")||location.hostname.endsWith(".github.io")'
+          MARK = 'location.hostname.endsWith(".github.io")'
+          if MARK not in s:
+              assert s.count(OLD) == 1, "unexpected learning.js structure"
+              s = s.replace(OLD, NEW, 1)
+              open(p, "w", encoding="utf-8").write(s)
+              print("patched learning.js")
+          else:
+              print("learning.js already patched")
+          # 2) index.html: 移除会 handshake 超时的 B站 SDK，并在 body 末尾补派发 ready
+          p = "docs/index.html"
+          h = open(p, encoding="utf-8").read()
+          h2 = re.sub(r'<script async src="https://s1\.hdslb\.com/bfs/seed/toy/app/sdk/toy-sdk\.js"[^>]*></script>',
+                      '<!-- standalone: B站 ToySDK removed -->', h, count=1)
+          DISPATCH = '<script>window.dispatchEvent(new Event("toy-sdk-ready"));</script>'
+          if DISPATCH not in h2 and "</body>" in h2:
+              h2 = h2.replace("</body>", DISPATCH + "</body>", 1)
+          if h2 != h:
+              open(p, "w", encoding="utf-8").write(h2)
+              print("patched index.html")
+          else:
+              print("index.html already patched")
+          # 断言补丁生效
+          assert MARK in open("docs/learning.bab29ae9abd414e7.js", encoding="utf-8").read()
+          assert "toy-sdk.js" not in open("docs/index.html", encoding="utf-8").read()
+          print("standalone patch OK")
+          PY
+
       - name: Commit assets
         run: |
           git config user.name "github-actions[bot]"
