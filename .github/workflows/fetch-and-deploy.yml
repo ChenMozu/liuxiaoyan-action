@@ -37,14 +37,13 @@ jobs:
             echo "downloading $f"
             curl -fsSL --compressed --retry 5 --retry-delay 2 -o "docs/$f" "$BASE/$f"
           done
-          # 校验：引擎 JS 必须是明文且导出 Engine；.data 不能是 gzip 头
+          # 校验：文本类资源必须是明文（CDN 曾对 JS 返回 gzip，
+          # 浏览器不会解压 <script src>，导致 Engine is not defined）。
+          # 注意 .data 本身就是 gzip 打包格式（引擎自行解压），不能用魔数判断。
           grep -qE "window\['Engine'\][[:space:]]*=[[:space:]]*Engine" docs/index.b563a25d5bad0f97.js \
             || { echo "ERROR: engine js is not plain text"; exit 1; }
-          for f in wasm.afc6a3d4c975b539.data data.ebfa868938c0ff87.data; do
-            if [ "$(head -c2 "docs/$f" | xxd -p)" = "1f8b" ]; then
-              echo "ERROR: $f is still gzip-compressed"; exit 1
-            fi
-          done
+          grep -q "<!doctype html>" docs/index.html \
+            || { echo "ERROR: index.html is not plain text"; exit 1; }
           echo "asset integrity OK"
 
       - name: Strip B站 redirect guard
