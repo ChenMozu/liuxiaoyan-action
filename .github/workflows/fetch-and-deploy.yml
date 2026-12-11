@@ -96,6 +96,70 @@ jobs:
           print("standalone patch OK")
           PY
 
+      - name: Download word speech (ogg) from B站 CDN
+        run: |
+          set -euo pipefail
+          BASE="https://www.bilibilitoy.com/toy/liuxiaoyan-action/56115320589312-v90400"
+          mkdir -p docs/speech
+          # 从 learning.js 的 var er={...} 映射表精确提取 16 位 hex 读音 hash。
+          python3 - <<'PY'
+          import re
+          s = open("docs/learning.bab29ae9abd414e7.js", encoding="utf-8").read()
+          i = s.find("var er={")
+          assert i >= 0, "speech map not found"
+          start = s.find("{", i); depth = 0; end = None
+          for j in range(start, len(s)):
+              if s[j] == "{": depth += 1
+              elif s[j] == "}":
+                  depth -= 1
+                  if depth == 0: end = j; break
+          obj = s[start+1:end]
+          hashes = sorted(set(re.findall(r'"([0-9a-f]{16})"', obj)))
+          open("speech_hashes.txt", "w").write("\n".join(hashes))
+          print(f"speech hashes: {len(hashes)}")
+          assert len(hashes) > 1000, "too few speech hashes"
+          PY
+          # 用 Python 并发下载（带重试），避免 xargs 在受限环境下的 exec 问题。
+          python3 - <<'PY'
+          import re, time, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+          from pathlib import Path
+          BASE = "https://www.bilibilitoy.com/toy/liuxiaoyan-action/56115320589312-v90400"
+          out = Path("docs/speech"); out.mkdir(parents=True, exist_ok=True)
+          hashes = [x.strip() for x in open("speech_hashes.txt").read().splitlines() if x.strip()]
+
+          def dl(h):
+              f = out / f"{h}.ogg"
+              if f.exists() and f.stat().st_size > 0:
+                  return True
+              url = f"{BASE}/speech/{h}.ogg"
+              for a in range(6):
+                  try:
+                      req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                      with urllib.request.urlopen(req, timeout=40) as r:
+                          data = r.read()
+                      if len(data) < 100: continue
+                      f.write_bytes(data)
+                      return True
+                  except Exception:
+                      time.sleep(0.4 * (a + 1))
+              try: f.unlink()
+              except Exception: pass
+              return False
+
+          ok = 0; done = 0
+          with ThreadPoolExecutor(max_workers=24) as ex:
+              futs = [ex.submit(dl, h) for h in hashes]
+              for fut in as_completed(futs):
+                  done += 1
+                  if fut.result(): ok += 1
+                  if done % 2000 == 0: print(f"speech {done}/{len(hashes)} ok={ok}", flush=True)
+          count = len(list(out.glob("*.ogg")))
+          print(f"downloaded speech files: {count} (ok={ok}/{len(hashes)})", flush=True)
+          assert count > 1000, "too few speech files"
+          PY
+          rm -f speech_hashes.txt
+
       - name: Commit assets
         run: |
           git config user.name "github-actions[bot]"
