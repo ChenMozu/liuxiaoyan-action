@@ -1,0 +1,77 @@
+name: fetch-and-deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download game assets from B站 CDN
+        run: |
+          set -euo pipefail
+          BASE="https://www.bilibilitoy.com/toy/liuxiaoyan-action/56115320589312-v90400"
+          mkdir -p docs
+          for f in \
+            index.html \
+            index.b563a25d5bad0f97.js \
+            learning.bab29ae9abd414e7.js \
+            wasm.afc6a3d4c975b539.data \
+            data.ebfa868938c0ff87.data \
+            index.icon.png; do
+            echo "downloading $f"
+            curl -fsSL --retry 5 --retry-delay 2 -o "docs/$f" "$BASE/$f"
+          done
+
+      - name: Strip B站 redirect guard
+        run: |
+          python3 - <<'PY'
+          import re
+          p = "docs/index.html"
+          h = open(p, encoding="utf-8").read()
+          guard = re.compile(r'<script>if\(window\.self===window\.top\)\{window\.location\.replace\(["\'][^"\']*["\']\);\}</script>')
+          h, n = guard.subn("", h)
+          open(p, "w", encoding="utf-8").write(h)
+          print(f"removed {n} guard(s)")
+          assert "window.self===window.top" not in h
+          PY
+
+      - name: Commit assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if ! git diff --cached --quiet; then
+            git commit -m "Fetch game assets from B站 CDN [skip ci]"
+            git push
+          else
+            echo "assets unchanged"
+          fi
+
+  deploy:
+    needs: fetch
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deployment
+        uses: actions/deploy-pages@v4
