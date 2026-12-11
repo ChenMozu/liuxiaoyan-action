@@ -33,7 +33,9 @@ jobs:
             learning.bab29ae9abd414e7.js \
             wasm.afc6a3d4c975b539.data \
             data.ebfa868938c0ff87.data \
-            index.icon.png; do
+            index.icon.png \
+            index.audio.worklet.js \
+            index.audio.position.worklet.js; do
             echo "downloading $f"
             curl -fsSL --compressed --retry 5 --retry-delay 2 -o "docs/$f" "$BASE/$f"
           done
@@ -180,6 +182,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # fetch job 刚推送了新资源（含语音），这里必须拉取最新 commit，
+      # 否则会部署触发时的旧快照（语音 404）。
+      - name: Pull latest assets from fetch job
+        run: git pull --ff-only origin main || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
